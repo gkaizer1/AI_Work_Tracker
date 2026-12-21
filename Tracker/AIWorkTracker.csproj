@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <UseWPF>true</UseWPF>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>AI Work Tracker</AssemblyName>
+    <RootNamespace>AIWorkTracker</RootNamespace>
+    <ApplicationIcon>AIWorkTracker.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="AIWorkTracker.ico" />
+    <ProjectReference Include="../Board/AIWorkTracker.Board.csproj" />
+    <InternalsVisibleTo Include="AIWorkTracker.Checks" />
+  </ItemGroup>
+</Project>

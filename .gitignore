@@ -1,0 +1,6 @@
+!*.csproj
+!*.slnx
+bin/
+obj/
+dist/
+TestResults/

@@ -1,0 +1,2 @@
+# Keep README screenshots self-contained when exporting this project separately.
+Screenshots/*.png -filter -diff -merge -text

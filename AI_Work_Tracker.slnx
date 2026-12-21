@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Board/AIWorkTracker.Board.csproj" />
+  <Project Path="Tracker/AIWorkTracker.csproj" />
+  <Project Path="Server/AIWorkTracker.Mcp.csproj" />
+  <Project Path="Checks/AIWorkTracker.Checks.csproj" />
+</Solution>

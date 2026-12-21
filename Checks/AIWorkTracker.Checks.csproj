@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <UseWPF>true</UseWPF>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Tracker/AIWorkTracker.csproj" />
+    <ProjectReference Include="../Server/AIWorkTracker.Mcp.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>
