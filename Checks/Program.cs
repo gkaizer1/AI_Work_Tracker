@@ -10,6 +10,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Media.Animation;
 using Microsoft.Data.Sqlite;
 using AIWorkTracker;
 
@@ -271,6 +272,17 @@ internal static class Program
         var done = store.Decide(task, State.Done);
         var deadline = done.DoneAt!.Value.AddMinutes(1);
         window.Refresh();
+        var card = window.Cards.Single(c => c.Item.Id == task.Id);
+        var clock = card.StartCountdown(deadline.AddSeconds(-30));
+        Check(card.TimeLeft.HasAnimatedProperties == SystemParameters.ClientAreaAnimation, "Respect animation preferences");
+        if (SystemParameters.ClientAreaAnimation)
+        {
+            clock!.Controller!.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(250), TimeSeekOrigin.BeginTime);
+            var progress = card.TimeLeft.ScaleX;
+            Check(Math.Abs(progress - 29.75 / 60) < .0001, "Countdown moves between one-second polls");
+            card.UpdateAge(deadline.AddSeconds(-10));
+            Check(card.TimeLeft.ScaleX == progress, "Age updates do not restart the countdown");
+        }
         Click(window.CompletedTab);
         window.Refresh(asOf: deadline.AddTicks(-1));
         Check(store.Get(task.Id).Status == State.Done, "Keep card for a full minute");

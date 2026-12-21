@@ -49,6 +49,7 @@ public partial class Card : UserControl
             ? $"Done {(item.DoneAt ?? item.Updated).LocalDateTime:G}"
             : $"Last update {item.Updated.LocalDateTime:G}";
         Countdown.Visibility = VisibleIf(item.Status == State.Done);
+        if (item.Status == State.Done) Loaded += (_, _) => StartCountdown(DateTimeOffset.UtcNow);
         UpdateAge(DateTimeOffset.UtcNow);
         LinkButton.Visibility = VisibleIf(WorkItem.ValidLink(item.Link));
         if (item.Link.StartsWith("codex://")) LinkButton.Content = "ChatGPT ↗";
@@ -122,13 +123,24 @@ public partial class Card : UserControl
     }
 
     static Visibility VisibleIf(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
+
+    internal AnimationClock? StartCountdown(DateTimeOffset now)
+    {
+        var remaining = Item.Remaining(now);
+        if (!SystemParameters.ClientAreaAnimation || remaining == TimeSpan.Zero) return null;
+        // Use one linear animation for the remaining time, independent of the board's polling interval.
+        var clock = new DoubleAnimation(remaining / WorkItem.DoneLifetime, 0, remaining).CreateClock();
+        TimeLeft.ApplyAnimationClock(ScaleTransform.ScaleXProperty, clock);
+        return clock;
+    }
+
     internal void UpdateAge(DateTimeOffset now)
     {
         bool done = Item.Status == State.Done;
         if (done)
         {
             var remaining = Item.Remaining(now);
-            TimeLeft.ScaleX = remaining / WorkItem.DoneLifetime;
+            if (!TimeLeft.HasAnimatedProperties) TimeLeft.ScaleX = remaining / WorkItem.DoneLifetime;
             Countdown.ToolTip = $"Moves to Completed in {Math.Ceiling(remaining.TotalSeconds)}s";
         }
         var timestamp = done ? Item.DoneAt ?? Item.Updated : Item.Updated;
