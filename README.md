@@ -71,7 +71,8 @@ To verify the connection, ask the agent to list the board, create one card, and 
 
 | Control | Behavior |
 | --- | --- |
-| Header | Drag to move. Double-click or use the upper chevron to collapse to counts. The pin toggles always-on-top. |
+| Header | Drag to move. Double-click or use the chevron to collapse to counts. The pin toggles always-on-top. Click **−** to minimize to the taskbar and click the taskbar icon to restore. |
+| Minimize to system tray | Click the arrow pointing into a tray beside **−**. The board keeps updating in the background. Click the tracker icon near the clock to restore, or right-click for **Show AI Work Tracker** and **Exit**. Check the hidden icons menu if the icon is tucked away. |
 | Edges and corners | Drag any edge to resize on one axis or any corner to resize diagonally. The expanded window uses the native Windows resize frame. The app saves size and position and falls back to defaults if the saved rectangle no longer fits one monitor's work area. |
 | Compact | Next to the state filter, choose **Compact** for shorter cards or **Full view** for summaries. Your choice persists across launches, including when the window position resets. Expand a card with its chevron to see the actions. |
 | All states | Focus one column or return to the whole board. Narrow windows can scroll horizontally. Each column scrolls independently. Empty Needs you and Blocked columns disappear automatically. |
@@ -81,6 +82,10 @@ To verify the connection, ask the agent to list the board, create one card, and 
 | Accept, Accept all | Move one or all Done cards to Completed immediately. If any card in the batch changed, the entire batch rolls back. No other column is affected. |
 | Completed and Archive | Inspect finished work or reopen it. Archiving removes a card from the active or completed list and keeps it accessible in Archive. |
 | Agent count | Click the bottom-right count to see linked sessions, projects, tasks and summaries. Select a session to open it. The count uses distinct links on in-flight cards. Multiple cards with the same link count once. Unlinked items do not count. This is a session estimate. |
+
+![Collapsed header with work counts, minimize to tray and minimize to taskbar controls](Screenshots/Collapsed.png)
+
+When a card reaches **Done**, the tracker sends a Windows notification with the project and task title, even when minimized or hidden in the tray. Click the notification to bring the tracker back. Cards that finish in the same refresh share one notification. Windows notification settings control whether a banner appears.
 
 Done cards show how long the task took and how long ago it finished. A thin red bar counts down the minute before the tracker moves the card to **Completed**. Hover over the bar for the seconds remaining. Choosing **Request changes** keeps the card open while you write. Saving feedback returns it to In flight. You can also reopen it later from Completed.
 
@@ -155,4 +160,4 @@ The solution contains the shared **Board** library, **Tracker** WPF app, **Serve
 dotnet run --project Checks -c Release -- dist/preview
 ```
 
-The checks exercise the MCP and HTTP servers, verify checklists and entrance animations, exercise WPF controls and native hit testing, verify state transitions and concurrency, and render sample data. Screenshot sources are `busy.png`, `checklist.png`, `compact_board.png`, `agents.png` and `completed.png` under `dist/preview`. No live cards are used.
+The checks cover the MCP and HTTP servers, checklists, animations, native resizing, taskbar and tray controls, completion notifications, state transitions and concurrency. They render sample cards in `dist/preview`. The README uses `busy.png`, `compact.png` (collapsed header), `checklist.png`, `compact_board.png`, `agents.png` and `completed.png`. No live cards are used.

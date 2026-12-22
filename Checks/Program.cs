@@ -52,7 +52,9 @@ internal static class Program
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.InitializeComponent();
         var store = new WorkStore();
-        var window = new MainWindow(store);
+        var notifications = new List<(string Title, string Text)>();
+        void Notify(string title, string text) => notifications.Add((title, text));
+        var window = new MainWindow(store, Notify);
         void Snapshot(string name, FrameworkElement? panel = null)
         {
             if (renderDir == null) return;
@@ -115,6 +117,12 @@ internal static class Program
         }
         window.Refresh();
         var cards = window.Cards.ToArray();
+        Check(notifications.Single() == ("Work completed", "Demo Game · Turret targeting"),
+            "Only the newly finished MCP card notifies");
+        var restart = new MainWindow(store, Notify);
+        restart.Refresh(true);
+        restart.Close();
+        Check(notifications.Count == 1, "No notification replay after restart");
         Check(cards.Select(c => c.Item.Status).SequenceEqual([State.Input, State.Running, State.Done]), "Triage order");
         Check(!cards[2].HasAnimatedProperties, "Status changes do not replay entry");
         Check(cards[2].ProjectLabel.Text == "Demo Game" && cards[2].Item.Link.StartsWith("codex:") &&
@@ -159,6 +167,7 @@ internal static class Program
         window.Refresh();
         var review = window.Cards.Single(c => c.Item.Id == id);
         Click(review.AcceptButton);
+        Check(notifications.Count == 2, "Re-completion notifies again, acceptance stays quiet");
         var accepted = client.Item("work_get", new { id });
         Check(accepted.Status == State.Accepted, "Human acceptance");
         client.Error("work_update", new { id, revision = accepted.Revision, status = State.Running, summary = "Reopen" });
@@ -205,6 +214,7 @@ internal static class Program
         Check((string)manual.Progress.Content == "1/1 subitems done", "Progress after removal");
         Snapshot("checklist");
         Click(manual.ReviewButton);
+        Check(notifications.Last().Text == "Atlas · Release notes", "Manual completion notification");
         Check(client.Item("work_get", new { id = manual.Item.Id }).Status == State.Done, "Manual review");
         var block = client.Item("work_create", new { title = "Preview rendering", project = "Studio" });
         client.Item("work_update", new { id = block.Id, revision = 1, status = State.Blocked,
@@ -260,17 +270,21 @@ internal static class Program
         client.Item("work_update", new { id = block.Id, revision = runningBlock.Revision, status = "in_flight", summary = "Cleared" });
         window.Refresh();
         Check(window.Columns.Children.Count == 3, "Hide resolved Blocked column");
-        CheckCountdown(window, store, client);
+        CheckCountdown(window, store, client, notifications);
         window.Close();
         CheckRestore(store);
-        Console.WriteLine("PASS: HTTP reads, subitems, entrance animations, native borders and corners, review batch, completed list, compact board, agent list, durations, conditional columns, placement, columns, filter, project labels, pulse states, links, stdio handshake, six tools, validation, shared storage, stale writes, WPF sync, triage, feedback, acceptance, archive, reopen and manual creation.");
+        Console.WriteLine("PASS: completion notifications, system tray, taskbar, HTTP reads, subitems, entrance animations, native borders and corners, review batch, completed list, compact board, agent list, durations, conditional columns, placement, columns, filter, project labels, pulse states, links, stdio handshake, six tools, validation, shared storage, stale writes, WPF sync, triage, feedback, acceptance, archive, reopen and manual creation.");
     }
 
-    static void CheckCountdown(MainWindow window, WorkStore store, Client client)
+    static void CheckCountdown(MainWindow window, WorkStore store, Client client, List<(string Title, string Text)> notifications)
     {
         var task = store.Create("Timed close");
         var done = store.Decide(task, State.Done);
         var deadline = done.DoneAt!.Value.AddMinutes(1);
+        notifications.Clear();
+        window.Refresh();
+        Check(notifications.Single().Text == task.Title, "Card created and finished between polls");
+        store.Report(task.Id, done.Revision, State.Done, "Edited evidence");
         window.Refresh();
         var card = window.Cards.Single(c => c.Item.Id == task.Id);
         var clock = card.StartCountdown(deadline.AddSeconds(-30));
@@ -289,8 +303,9 @@ internal static class Program
         window.Refresh(asOf: deadline);
         var closed = client.Item("work_get", new { id = task.Id });
         Check(closed.Status == State.Accepted && closed.DoneAt == done.DoneAt &&
-            closed.Revision == done.Revision + 1 && window.Cards.Any(c => c.Item.Id == task.Id),
+            closed.Revision == done.Revision + 2 && window.Cards.Any(c => c.Item.Id == task.Id),
             "Close at one minute even when Done is filtered out");
+        Check(notifications.Count == 1, "No duplicates for edits or automatic close");
         var reopened = store.Decide(closed, State.Running);
         var again = store.Decide(reopened, State.Done);
         Click(window.ActiveTab);
@@ -381,10 +396,59 @@ internal static class Program
         Click(second.DensityButton);
         Check(Placement.Read()?.Dense == true, "Compact saved on click");
         second.Close();
-        var third = new MainWindow(store);
+        var messages = new List<string>();
+        var third = new MainWindow(store, (title, text) => messages.Add(title + " " + text));
         new WindowInteropHelper(third).EnsureHandle();
         Check(third.Dense && (string)third.DensityButton.Content == "Full view", "Compact restored on launch");
-        third.Close();
+        third.Opacity = 0;
+        third.Show();
+        CheckMinimize(third);
+        CheckTray(third);
+        Click(third.CompactButton);
+        CheckMinimize(third);
+        CheckTray(third);
+        Click(third.TrayButton);
+        store.Decide(store.Create("First task"), State.Done);
+        store.Decide(store.Create("Second task"), State.Done);
+        third.Refresh();
+        third.Refresh(true);
+        Check(messages.Count == 1 && messages[0].Contains("2 items completed") &&
+            messages[0].Contains("First task") && messages[0].Contains("Second task") &&
+            !third.IsVisible && third.TrayIcon!.Visible, "Batch completions without opening the hidden board");
+        bool closed = false;
+        third.Closed += (_, _) => closed = true;
+        third.TrayIcon!.ContextMenuStrip!.Items[1].PerformClick();
+        Check(closed && third.TrayIcon == null, "Exit from the tray disposes the notification icon");
+    }
+
+    static void CheckTray(MainWindow window)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        var before = Placement.Capture(hwnd, false, window.Topmost, 0, 0);
+        var body = window.Body.Visibility;
+        Click(window.TrayButton);
+        Check(!window.IsVisible && window.TrayIcon is { Visible: true, Icon: not null },
+            $"Hide to tray with app icon. {window.Notice.Text}");
+        window.TrayIcon!.ContextMenuStrip!.Items[0].PerformClick();
+        Check(window.IsVisible && !window.TrayIcon.Visible && window.Dense &&
+            window.Body.Visibility == body && Placement.Capture(hwnd, false, window.Topmost, 0, 0) == before,
+            "Restore from tray with unchanged bounds, pin, density and collapsed state");
+    }
+
+    [DllImport("user32.dll")]
+    static extern bool IsIconic(IntPtr hwnd);
+
+    static void CheckMinimize(MainWindow window)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        var before = Placement.Capture(hwnd, false, window.Topmost, 0, 0);
+        var body = window.Body.Visibility;
+        Click(window.MinimizeButton);
+        Check(window.ShowInTaskbar && IsIconic(hwnd), "Minimize to the Windows taskbar");
+        SendMessageW(hwnd, 0x0112, 0xF120, 0); // WM_SYSCOMMAND, SC_RESTORE
+        Check(!IsIconic(hwnd) && window.WindowState == WindowState.Normal && window.Dense &&
+            window.Body.Visibility == body && Placement.Capture(hwnd, false, window.Topmost, 0, 0) == before,
+            "Restore the same window, position, pin, card density and collapsed state");
     }
 }
 

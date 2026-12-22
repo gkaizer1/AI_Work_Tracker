@@ -12,6 +12,10 @@
       <Button x:Name="NewButton" Style="{StaticResource Icon}" Content="&#xE710;" Click="Add" ToolTip="New item" AutomationProperties.Name="New item"/>
       <Button x:Name="PinButton" Style="{StaticResource Icon}" Content="&#xE718;" Click="Pin" AutomationProperties.Name="Toggle always on top"/>
       <Button x:Name="CompactButton" Style="{StaticResource Icon}" Content="&#xE70E;" Click="ToggleSize" AutomationProperties.Name="Toggle compact mode"/>
+      <Button x:Name="TrayButton" Style="{StaticResource Icon}" Click="MinimizeToTray" ToolTip="Minimize to system tray" AutomationProperties.Name="Minimize to system tray">
+        <Path Data="M7,0 V9 M3,5 L7,9 11,5 M1,9 V13 H13 V9" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.3" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+      </Button>
+      <Button x:Name="MinimizeButton" Style="{StaticResource Icon}" FontSize="12" Content="&#xE921;" Click="Minimize" ToolTip="Minimize to taskbar" AutomationProperties.Name="Minimize"/>
       <Button Style="{StaticResource Icon}" FontSize="12" Content="&#xE8BB;" Click="Exit" ToolTip="Close tracker" AutomationProperties.Name="Close tracker"/>
     </StackPanel>
     <DockPanel Background="Transparent" MouseLeftButtonDown="MoveWindow" Cursor="SizeAll">

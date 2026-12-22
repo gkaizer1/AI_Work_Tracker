@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
     <OutputType>WinExe</OutputType>
     <AssemblyName>AI Work Tracker</AssemblyName>
     <RootNamespace>AIWorkTracker</RootNamespace>
@@ -8,6 +9,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <Using Remove="System.Drawing" />
+    <Using Remove="System.Windows.Forms" />
     <Resource Include="AIWorkTracker.ico" />
     <ProjectReference Include="../Board/AIWorkTracker.Board.csproj" />
     <InternalsVisibleTo Include="AIWorkTracker.Checks" />

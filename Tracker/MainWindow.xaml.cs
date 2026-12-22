@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Forms = System.Windows.Forms;
 
 namespace AIWorkTracker;
 
@@ -30,11 +31,16 @@ public partial class MainWindow : Window
     internal IEnumerable<Card> Cards => Columns.Children.OfType<StatusColumn>().SelectMany(col => col.Items.Children.OfType<Card>());
     string? filter;
     WorkItem? editing;
+    internal Forms.NotifyIcon? TrayIcon { get; private set; }
+    readonly Action<string, string> notify;
+    readonly DispatcherTimer notificationTimer = new() { Interval = TimeSpan.FromSeconds(30) };
 
-    public MainWindow(WorkStore store)
+    public MainWindow(WorkStore store, Action<string, string>? notify = null)
     {
         InitializeComponent();
         this.store = store;
+        this.notify = notify ?? ShowCompletion;
+        notificationTimer.Tick += (_, _) => EndNotification();
         observer = store.Open();
         DefaultPosition();
         SourceInitialized += (_, _) =>
@@ -123,11 +129,22 @@ public partial class MainWindow : Window
         }
         var previous = version < 0 || collapsed || !SystemParameters.ClientAreaAnimation
             ? null : groups.SelectMany(group => group).Select(item => item.Id).ToHashSet();
+        // Compare completion times so edits stay quiet and a reopened task can finish again.
+        var finished = version < 0 ? [] : next[State.Done].ExceptBy(
+            groups[State.Done].Select(i => (i.Id, i.DoneAt)), i => (i.Id, i.DoneAt)).ToArray();
         groups = next;
         RenderBoard();
         if (previous != null)
             foreach (var card in Cards.Where(c => !previous.Contains(c.Item.Id))) card.AnimateEntry();
         version = latest;
+        if (finished.Length > 0)
+        {
+            var title = finished.Length == 1 ? "Work completed" : $"{finished.Length} items completed";
+            var text = string.Join("\n", finished.Take(3).Select(i =>
+                string.IsNullOrWhiteSpace(i.Project) ? i.Title : $"{i.Project} · {i.Title}"));
+            if (text.Length > 250) text = text[..249] + "…";
+            TryAction(() => notify(title, text));
+        }
     }
 
     void RenderBoard()
@@ -404,11 +421,80 @@ public partial class MainWindow : Window
         if (!e.Cancel) SavePosition();
     }
 
+    void Minimize(object sender, RoutedEventArgs e)
+    {
+        SavePosition();
+        WindowState = WindowState.Minimized;
+    }
+
+    Forms.NotifyIcon GetTrayIcon()
+    {
+        if (TrayIcon == null)
+        {
+            var uri = new Uri("pack://application:,,,/AI Work Tracker;component/AIWorkTracker.ico");
+            using var stream = Application.GetResourceStream(uri).Stream;
+            var icon = new System.Drawing.Icon(stream, Forms.SystemInformation.SmallIconSize);
+            var menu = new Forms.ContextMenuStrip();
+            menu.Items.Add("Show AI Work Tracker", null, (_, _) => RestoreFromTray());
+            menu.Items.Add("Exit", null, (_, _) => Close());
+            TrayIcon = new Forms.NotifyIcon { Text = Title, Icon = icon, ContextMenuStrip = menu };
+            TrayIcon.BalloonTipClicked += (_, _) => RestoreFromTray();
+            TrayIcon.BalloonTipClosed += (_, _) => EndNotification();
+            TrayIcon.MouseClick += (_, click) =>
+            {
+                if (click.Button == Forms.MouseButtons.Left) RestoreFromTray();
+            };
+        }
+        return TrayIcon;
+    }
+
+    void ShowCompletion(string title, string text)
+    {
+        var icon = GetTrayIcon();
+        icon.Visible = true;
+        // Windows may suppress the banner and never send a close event.
+        notificationTimer.Stop();
+        notificationTimer.Start();
+        icon.ShowBalloonTip(6000, title, text, Forms.ToolTipIcon.Info);
+    }
+
+    void EndNotification()
+    {
+        notificationTimer.Stop();
+        if (IsVisible && TrayIcon != null) TrayIcon.Visible = false;
+    }
+
+    void MinimizeToTray(object sender, RoutedEventArgs e) => TryAction(HideToTray);
+
+    internal void HideToTray()
+    {
+        SavePosition();
+        GetTrayIcon().Visible = true;
+        Hide();
+    }
+
+    void RestoreFromTray()
+    {
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+        EndNotification();
+    }
+
     void Exit(object sender, RoutedEventArgs e) => Close();
     protected override void OnClosed(EventArgs e)
     {
         timer.Stop();
+        notificationTimer.Stop();
         saveTimer.Stop();
+        if (TrayIcon != null)
+        {
+            TrayIcon.Visible = false;
+            TrayIcon.ContextMenuStrip?.Dispose();
+            TrayIcon.Icon?.Dispose();
+            TrayIcon.Dispose();
+            TrayIcon = null;
+        }
         observer.Dispose();
         base.OnClosed(e);
     }

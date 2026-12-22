@@ -30,8 +30,39 @@ try {
         }
     }
     if ($Restart) {
+        $startInTray = $false
         foreach ($window in Get-Process -Name 'AI Work Tracker' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $tracker }) {
-            if (-not $window.CloseMainWindow() -or -not $window.WaitForExit(7000)) {
+            if ($window.MainWindowHandle -ne 0) {
+                $closing = $window.CloseMainWindow()
+            } else {
+                # CloseMainWindow skips hidden windows. Only close the matching tracker's own window.
+                if (-not ('HiddenTracker' -as [type])) {
+                    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class HiddenTracker {
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+    [DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int pid);
+    [DllImport("user32.dll")]
+    static extern bool PostMessageW(IntPtr hwnd, uint message, IntPtr wp, IntPtr lp);
+    public static bool Close(int process) {
+        IntPtr hwnd = IntPtr.Zero;
+        while ((hwnd = FindWindowEx(IntPtr.Zero, hwnd, null, "AI Work Tracker")) != IntPtr.Zero) {
+            int pid;
+            GetWindowThreadProcessId(hwnd, out pid);
+            if (pid == process) return PostMessageW(hwnd, 0x0010, IntPtr.Zero, IntPtr.Zero);
+        }
+        return false;
+    }
+}
+'@
+                }
+                $closing = [HiddenTracker]::Close($window.Id)
+                $startInTray = $true
+            }
+            if (-not $closing -or -not $window.WaitForExit(7000)) {
                 throw 'The tracker did not close. Publishing stopped.'
             }
         }
@@ -46,7 +77,9 @@ command = $(ConvertTo-Json -InputObject $server -Compress)
     [System.IO.File]::WriteAllText((Join-Path $PSScriptRoot 'dist/ai_work_tracker.toml'), $config)
     Write-Output $config
     if ($Restart) {
-        $app = Start-Process -FilePath $tracker -PassThru
+        $launch = @{ FilePath = $tracker; PassThru = $true }
+        if ($startInTray) { $launch.ArgumentList = '--tray'; $launch.WindowStyle = 'Hidden' }
+        $app = Start-Process @launch
         if (-not $app.WaitForInputIdle(7000) -or $app.HasExited) { throw 'Tracker did not start.' }
     }
 }
